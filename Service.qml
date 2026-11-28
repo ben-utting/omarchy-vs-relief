@@ -42,6 +42,7 @@ Item {
     path: root.statusPath
     watchChanges: true
     printErrors: false
+    blockLoading: true
     onFileChanged: reload()
   }
 
