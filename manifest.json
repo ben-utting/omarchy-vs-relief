@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "ben-utting.vs-relief",
   "name": "VS Relief",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Ben Utting",
   "license": "GPL-3.0",
-  "description": "Visual snow relief: an animated static filter drawn by Hyprland itself, so it never blocks clicks. Toggle and tune it from the bar.",
+  "description": "Visual snow relief: an animated static filter drawn by Hyprland itself, so it never blocks clicks. Optional colour tint and contrast softening. Toggle and tune it from the bar.",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,7 +16,7 @@
   },
   "barWidget": {
     "displayName": "VS Relief",
-    "description": "Toggle the visual snow filter and adjust opacity, speed and pattern",
+    "description": "Toggle the visual snow filter and adjust static, tint and contrast",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right"

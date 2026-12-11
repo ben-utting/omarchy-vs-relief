@@ -8,10 +8,13 @@ uniform sampler2D tex;
 uniform float time;
 out vec4 fragColor;
 
-#define OPACITY  @OPACITY@   // 0.0 – 1.0 blend of the static over the screen
+#define OPACITY  @OPACITY@   // 0.0 – 1.0 blend of the static over the screen; 0 = no static
 #define FPS      @FPS@       // frames of static per second; 0 = still
 #define GRAIN    @GRAIN@     // size of one static "pixel", in screen pixels
 #define PATTERN  @PATTERN@   // 0 = black & white, 1 = fine dots, 2 = colour
+#define BLACK    @BLACK@     // softened black level; 0.0 = unchanged
+#define WHITE    @WHITE@     // softened white level; 1.0 = unchanged
+#define TINT     vec3(@TINT_R@, @TINT_G@, @TINT_B@) // colour filter, like a tinted lens; 1,1,1 = none
 
 float hash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -37,5 +40,11 @@ void main() {
     snow = vec3(hash(seed));
   }
 
-  fragColor = vec4(mix(color.rgb, snow, alpha), color.a);
+  vec3 rgb = mix(color.rgb, snow, alpha);
+  // Soften: squeeze the range so white glares less and black is less stark.
+  rgb = BLACK + rgb * (WHITE - BLACK);
+  // Tint last, so the static is tinted too, the way a lens would tint it.
+  rgb *= TINT;
+
+  fragColor = vec4(rgb, color.a);
 }
