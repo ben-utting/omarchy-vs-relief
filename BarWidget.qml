@@ -239,19 +239,6 @@ Panel {
           }
           onCommitted: function(v) { root.run(["set", "soften", String(Math.round(v))]) }
         }
-
-        PanelSeparator { foreground: root.bar.foreground }
-
-        Text {
-          width: parent.width
-          textFormat: Text.PlainText
-          wrapMode: Text.WordWrap
-          text: strings.t("recordingNote")
-          color: root.bar.foreground
-          opacity: 0.6
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.caption
-        }
       }
     }
   }
