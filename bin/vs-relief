@@ -3,9 +3,12 @@
 # It is not a window, so it can never capture clicks or keyboard input.
 #
 #   vs-relief on | off | toggle | status [--json]
-#   vs-relief set opacity <1-16>      strength (default 16)
+#   vs-relief set opacity <0-16>      static strength; 0 = no static (default 16)
 #   vs-relief set speed <0-20>        animation speed; 0 = still static (default 10)
 #   vs-relief set pattern <bw|pixelated|dots|colour>
+#   vs-relief set tint <off|rose|yellow|blue>   colour filter, like a tinted lens
+#   vs-relief set tintstrength <1-10> (default 5)
+#   vs-relief set soften <0-10>       lower contrast: dimmer white, softer black (default 0)
 #   vs-relief restore                 re-apply if enabled (login, Hyprland reload)
 #   vs-relief clear                   remove the shader, keep the on/off choice
 #
@@ -21,7 +24,7 @@ enabled_flag="$state_dir/enabled"
 shader="$state_dir/visual-snow.frag"
 status_file="$state_dir/status.json"
 
-opacity=16 speed=10 pattern=bw
+opacity=16 speed=10 pattern=bw tint=off tintstrength=5 soften=0
 if [[ -f "$conf" ]]; then
   # Read known keys only; never source the file.
   while IFS='=' read -r key value; do
@@ -29,6 +32,9 @@ if [[ -f "$conf" ]]; then
       opacity) [[ "$value" =~ ^[0-9]+$ ]] && opacity=$value ;;
       speed) [[ "$value" =~ ^[0-9]+$ ]] && speed=$value ;;
       pattern) [[ "$value" =~ ^(bw|pixelated|dots|colour)$ ]] && pattern=$value ;;
+      tint) [[ "$value" =~ ^(off|rose|yellow|blue)$ ]] && tint=$value ;;
+      tintstrength) [[ "$value" =~ ^([1-9]|10)$ ]] && tintstrength=$value ;;
+      soften) [[ "$value" =~ ^([0-9]|10)$ ]] && soften=$value ;;
     esac
   done <"$conf"
 fi
@@ -44,18 +50,19 @@ write_status() {
   mkdir -p "$state_dir"
   local enabled=false
   is_on && enabled=true
-  printf '{"enabled":%s,"opacity":%s,"speed":%s,"pattern":"%s"}\n' \
-    "$enabled" "$opacity" "$speed" "$pattern" >"$status_file.tmp"
+  printf '{"enabled":%s,"opacity":%s,"speed":%s,"pattern":"%s","tint":"%s","tintStrength":%s,"soften":%s}\n' \
+    "$enabled" "$opacity" "$speed" "$pattern" "$tint" "$tintstrength" "$soften" >"$status_file.tmp"
   mv "$status_file.tmp" "$status_file"
 }
 
 save_settings() {
   mkdir -p "$conf_dir"
-  printf 'opacity=%s\nspeed=%s\npattern=%s\n' "$opacity" "$speed" "$pattern" >"$conf"
+  printf 'opacity=%s\nspeed=%s\npattern=%s\ntint=%s\ntintstrength=%s\nsoften=%s\n' \
+    "$opacity" "$speed" "$pattern" "$tint" "$tintstrength" "$soften" >"$conf"
 }
 
 render_shader() {
-  local grain=1 pat=0 fps alpha
+  local grain=1 pat=0 fps alpha black white tr tg tb
   case "$pattern" in
     bw) grain=1 ;;
     pixelated) grain=3 ;;
@@ -64,18 +71,37 @@ render_shader() {
   esac
   fps=$(awk -v s="$speed" 'BEGIN { printf "%.1f", s * 1.5 }')
   alpha=$(awk -v o="$opacity" 'BEGIN { printf "%.4f", o / 200 }')
+
+  # Soften 10 maps the screen's range to 0.03-0.85: white glares less, black is less stark.
+  black=$(awk -v s="$soften" 'BEGIN { printf "%.4f", s * 0.003 }')
+  white=$(awk -v s="$soften" 'BEGIN { printf "%.4f", 1 - s * 0.015 }')
+
+  # How much of each colour the tint lets through at full strength, like a lens.
+  # rose: FL-41-style, cuts blue-green. yellow: cuts blue. blue: cuts red and some green.
+  local full="1 1 1"
+  case "$tint" in
+    rose) full="1.00 0.70 0.76" ;;
+    yellow) full="1.00 0.94 0.50" ;;
+    blue) full="0.72 0.86 1.00" ;;
+  esac
+  read -r tr tg tb < <(awk -v s="$tintstrength" -v f="$full" 'BEGIN {
+    split(f, c, " "); k = s / 10
+    printf "%.4f %.4f %.4f\n", 1 - (1 - c[1]) * k, 1 - (1 - c[2]) * k, 1 - (1 - c[3]) * k }')
+
   mkdir -p "$state_dir"
   sed -e "s/@OPACITY@/$alpha/" -e "s/@FPS@/$fps/" -e "s/@GRAIN@/$grain.0/" -e "s/@PATTERN@/$pat/" \
+    -e "s/@BLACK@/$black/" -e "s/@WHITE@/$white/" \
+    -e "s/@TINT_R@/$tr/" -e "s/@TINT_G@/$tg/" -e "s/@TINT_B@/$tb/" \
     "$template" >"$shader.tmp"
   mv "$shader.tmp" "$shader"
 }
 
 # Animated static needs every monitor redrawn every frame, even when nothing on it
 # changes: damage tracking off (full redraws) and vfr off (constant frames).
-# Still static (speed 0) needs neither, so both stay at Hyprland's defaults.
+# Still static, or tint and soften alone, need neither, so both stay at Hyprland's defaults.
 apply() {
   local dt=2 vfr=true
-  [[ "$speed" != 0 ]] && dt=0 vfr=false
+  [[ "$speed" != 0 && "$opacity" != 0 ]] && dt=0 vfr=false
   hyprctl eval "hl.config({ debug = { damage_tracking = $dt, vfr = $vfr }, decoration = { screen_shader = \"$shader\" } })" >/dev/null
 }
 
@@ -100,21 +126,26 @@ case "${1:-toggle}" in
     write_status
     if [[ "${2:-}" == --json ]]; then cat "$status_file"; else
       is_on && echo "on" || echo "off"
-      echo "opacity=$opacity speed=$speed pattern=$pattern"
+      echo "opacity=$opacity speed=$speed pattern=$pattern tint=$tint tintstrength=$tintstrength soften=$soften"
     fi ;;
   set)
     key="${2:-}" value="${3:-}"
     case "$key" in
-      opacity) check_range opacity "$value" 1 16; opacity=$value ;;
-      speed) check_range speed "$value" 0 20; speed=$value ;;
+      opacity) check_range opacity "$value" 0 16; opacity=$((10#$value)) ;;
+      speed) check_range speed "$value" 0 20; speed=$((10#$value)) ;;
       pattern)
         [[ "$value" == color ]] && value=colour
         [[ "$value" =~ ^(bw|pixelated|dots|colour)$ ]] || { echo "pattern must be bw, pixelated, dots or colour" >&2; exit 1; }
         pattern=$value ;;
-      *) echo "usage: vs-relief set <opacity|speed|pattern> <value>" >&2; exit 1 ;;
+      tint)
+        [[ "$value" =~ ^(off|rose|yellow|blue)$ ]] || { echo "tint must be off, rose, yellow or blue" >&2; exit 1; }
+        tint=$value ;;
+      tintstrength) check_range tintstrength "$value" 1 10; tintstrength=$((10#$value)) ;;
+      soften) check_range soften "$value" 0 10; soften=$((10#$value)) ;;
+      *) echo "usage: vs-relief set <opacity|speed|pattern|tint|tintstrength|soften> <value>" >&2; exit 1 ;;
     esac
     save_settings
     if is_on; then render_shader; apply; fi
     write_status ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

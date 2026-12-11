@@ -22,18 +22,27 @@ Panel {
   property int opacityLevel: 16
   property int speed: 10
   property string pattern: "bw"
+  property string tint: "off"
+  property int tintStrength: 5
+  property int soften: 0
 
   readonly property var patterns: ["bw", "pixelated", "dots", "colour"]
+  readonly property var tints: ["off", "rose", "yellow", "blue"]
 
   function parseStatus(text) {
     try {
       var s = JSON.parse(text)
       root.enabled = s.enabled === true
       var o = Number(s.opacity)
-      if (o >= 1 && o <= 16) root.opacityLevel = Math.round(o)
+      if (o >= 0 && o <= 16) root.opacityLevel = Math.round(o)
       var sp = Number(s.speed)
       if (sp >= 0 && sp <= 20) root.speed = Math.round(sp)
       if (root.patterns.indexOf(String(s.pattern)) !== -1) root.pattern = String(s.pattern)
+      if (root.tints.indexOf(String(s.tint)) !== -1) root.tint = String(s.tint)
+      var ts = Number(s.tintStrength)
+      if (ts >= 1 && ts <= 10) root.tintStrength = Math.round(ts)
+      var so = Number(s.soften)
+      if (so >= 0 && so <= 10) root.soften = Math.round(so)
     } catch (e) {
       // Ignore a half-written or missing file; the next write corrects it.
     }
@@ -140,10 +149,12 @@ Panel {
         // ---------- Opacity ----------
         SliderRow {
           label: strings.t("opacity")
-          minimum: 1
+          minimum: 0
           maximum: 16
           value: root.opacityLevel
-          valueText: function(v) { return Commons.I18n.formatNumber(Math.round(v)) }
+          valueText: function(v) {
+            return Math.round(v) === 0 ? strings.t("off") : Commons.I18n.formatNumber(Math.round(v))
+          }
           onCommitted: function(v) { root.run(["set", "opacity", String(Math.round(v))]) }
         }
 
@@ -180,6 +191,53 @@ Panel {
             options: root.patterns.map(function(p) { return { value: p, label: strings.t("pattern." + p) } })
             onChanged: function(v) { root.run(["set", "pattern", v]) }
           }
+        }
+
+        PanelSeparator { foreground: root.bar.foreground }
+
+        // ---------- Colour tint ----------
+        Column {
+          width: parent.width
+          spacing: Style.space(8)
+
+          PanelSectionHeader {
+            text: strings.t("tint")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          ButtonGroup {
+            width: parent.width
+            focusable: false
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            fontSize: Style.font.bodySmall
+            value: root.tint
+            options: root.tints.map(function(t) { return { value: t, label: strings.t("tint." + t) } })
+            onChanged: function(v) { root.run(["set", "tint", v]) }
+          }
+        }
+
+        SliderRow {
+          visible: root.tint !== "off"
+          label: strings.t("tintStrength")
+          minimum: 1
+          maximum: 10
+          value: root.tintStrength
+          valueText: function(v) { return Commons.I18n.formatNumber(Math.round(v)) }
+          onCommitted: function(v) { root.run(["set", "tintstrength", String(Math.round(v))]) }
+        }
+
+        // ---------- Soften contrast ----------
+        SliderRow {
+          label: strings.t("soften")
+          minimum: 0
+          maximum: 10
+          value: root.soften
+          valueText: function(v) {
+            return Math.round(v) === 0 ? strings.t("off") : Commons.I18n.formatNumber(Math.round(v))
+          }
+          onCommitted: function(v) { root.run(["set", "soften", String(Math.round(v))]) }
         }
 
         PanelSeparator { foreground: root.bar.foreground }
